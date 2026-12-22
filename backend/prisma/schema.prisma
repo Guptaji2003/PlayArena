@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PLAYER
+  ORGANIZER
+  ADMIN
+}
+
+enum TournamentStatus {
+  DRAFT
+  PUBLISHED
+  REGISTRATION_CLOSED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationType {
+  INDIVIDUAL
+  TEAM
+}
+
+enum RegistrationStatus {
+  PENDING
+  CONFIRMED
+  WAITLISTED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(PLAYER)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  organizedTournaments Tournament[]   @relation("OrganizedTournaments")
+  captainedTeams       Team[]         @relation("CaptainedTeams")
+  teamMemberships      TeamMember[]   @relation("PlayerMemberships")
+  registrations        Registration[] @relation("PlayerRegistrations")
+
+  @@map("users")
+}
+
+model Tournament {
+  id                    String           @id @default(uuid())
+  name                  String
+  description           String
+  sport                 String
+  format                String
+  registrationType      RegistrationType @map("registration_type")
+  maxParticipants       Int              @map("max_participants")
+  registrationStartDate DateTime         @map("registration_start_date")
+  registrationEndDate   DateTime         @map("registration_end_date")
+  startDate             DateTime         @map("start_date")
+  endDate               DateTime         @map("end_date")
+  venue                 String
+  status                TournamentStatus @default(DRAFT)
+  organizerId           String           @map("organizer_id")
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  organizer     User           @relation("OrganizedTournaments", fields: [organizerId], references: [id], onDelete: Restrict)
+  registrations Registration[]
+
+  @@index([organizerId])
+  @@index([status])
+  @@index([sport])
+  @@index([startDate])
+  @@index([venue])
+  @@map("tournaments")
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  captainId   String   @map("captain_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  captain       User           @relation("CaptainedTeams", fields: [captainId], references: [id], onDelete: Restrict)
+  members       TeamMember[]
+  registrations Registration[]
+
+  @@index([captainId])
+  @@index([name])
+  @@map("teams")
+}
+
+model TeamMember {
+  id        String   @id @default(uuid())
+  teamId    String   @map("team_id")
+  playerId  String   @map("player_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player User @relation("PlayerMemberships", fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, playerId])
+  @@index([playerId])
+  @@map("team_members")
+}
+
+model Registration {
+  id               String             @id @default(uuid())
+  tournamentId     String             @map("tournament_id")
+  playerId         String?            @map("player_id")
+  teamId           String?            @map("team_id")
+  registrationType RegistrationType   @map("registration_type")
+  status           RegistrationStatus @default(CONFIRMED)
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Restrict)
+  player     User?      @relation("PlayerRegistrations", fields: [playerId], references: [id], onDelete: Restrict)
+  team       Team?      @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@index([tournamentId, status])
+  @@index([playerId])
+  @@index([teamId])
+  @@map("registrations")
+}
+
